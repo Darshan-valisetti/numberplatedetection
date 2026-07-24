@@ -1,0 +1,148 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Number Plate Recognition | Detector</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body class="bg-dark text-light d-flex flex-column min-vh-100">
+
+    <header class="py-4 border-bottom border-secondary bg-dark-subtle">
+        <div class="container text-center">
+            <h1 class="display-6 fw-bold text-white">AI <span class="text-cyan">Number Plate</span> Detection</h1>
+            <p class="lead text-secondary mb-0">Upload a vehicle image to automatically detect and extract the license plate</p>
+        </div>
+    </header>
+
+    <main class="container my-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-8 col-md-10">
+                
+                {% if ocr_error %}
+                <div class="alert alert-danger alert-dismissible fade show border-danger-subtle bg-danger-subtle text-danger-emphasis rounded-3 shadow-sm mb-4" role="alert">
+                    <h5 class="alert-heading fw-bold mb-1">OCR Processing Error</h5>
+                    <p class="mb-0 small">{{ ocr_error }}</p>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+                {% endif %}
+
+                <div class="card bg-secondary-subtle border-secondary rounded-4 shadow-lg p-4 mb-5">
+                    <form method="post" enctype="multipart/form-data" id="upload-form">
+                        {% csrf_token %}
+                        <div class="form-group mb-4">
+                            <div class="upload-zone border border-dashed border-cyan rounded-3 p-5 text-center cursor-pointer bg-dark-subtle" 
+                                 id="upload-zone" onclick="document.getElementById('id_image').click();">
+                                <div class="fs-1 mb-3">📸</div>
+                                <h5 class="fw-semibold text-white">Drag & Drop or click to upload vehicle image</h5>
+                                <p class="small text-secondary mb-0">Supports PNG, JPG, JPEG, BMP, TIFF, WEBP up to 10MB</p>
+                                {{ form.image }}
+                                <div id="file-info" class="text-cyan mt-3 fw-bold" style="display: none;"></div>
+                            </div>
+                            {% if form.image.errors %}
+                            <div class="text-danger mt-2 small">
+                                {% for error in form.image.errors %}
+                                    <div class="fw-semibold">&bull; {{ error }}</div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-cyan btn-lg fw-bold text-white shadow-sm" id="submit-btn" disabled>
+                                Start Analysis
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                {% if recent_scans %}
+                <div class="history-section mt-5">
+                    <h3 class="fw-bold mb-4 text-white">Recent Analyses</h3>
+                    <div class="d-flex flex-column gap-3">
+                        {% for scan in recent_scans %}
+                        <div class="card bg-dark border-secondary rounded-3 p-3">
+                            <div class="row align-items-center">
+                                <div class="col-auto">
+                                    {% if scan.image %}
+                                    <img src="{{ scan.image.url }}" alt="Car Image" class="rounded object-fit-cover border border-secondary" style="width: 70px; height: 45px;">
+                                    {% endif %}
+                                </div>
+                                <div class="col">
+                                    <h5 class="mb-1 text-white monospace-font">{{ scan.plate_number }}</h5>
+                                    <span class="small text-secondary">{{ scan.created_at|date:"M d, Y - H:i" }}</span>
+                                </div>
+                                <div class="col-auto text-end">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-bold">
+                                        {{ scan.confidence }}% Match
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+            </div>
+        </div>
+    </main>
+
+    <footer class="py-4 mt-auto text-center border-top border-secondary bg-dark-subtle">
+        <p class="mb-0 text-secondary">&copy; 2026 AI Number Plate Detection System. All rights reserved.</p>
+    </footer>
+
+    <!-- Bootstrap 5 JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const fileInput = document.getElementById('id_image');
+        const uploadZone = document.getElementById('upload-zone');
+        const fileInfo = document.getElementById('file-info');
+        const submitBtn = document.getElementById('submit-btn');
+
+        fileInput.addEventListener('click', (e) => {
+            e.stopPropagation();
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (fileInput.files.length > 0) {
+                const fileName = fileInput.files[0].name;
+                fileInfo.textContent = `Selected: ${fileName}`;
+                fileInfo.style.display = 'block';
+                submitBtn.removeAttribute('disabled');
+            } else {
+                fileInfo.style.display = 'none';
+                submitBtn.setAttribute('disabled', 'true');
+            }
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                uploadZone.style.borderColor = 'var(--accent-purple)';
+                uploadZone.style.background = 'rgba(139, 92, 246, 0.08)';
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                uploadZone.style.borderColor = '';
+                uploadZone.style.background = '';
+            }, false);
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                fileInput.files = files;
+                fileInput.dispatchEvent(new Event('change'));
+            }
+        });
+    </script>
+</body>
+</html>
